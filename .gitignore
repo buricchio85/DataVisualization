@@ -47,3 +47,14 @@ po/*~
 
 # RStudio Connect folder
 rsconnect/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+output/
+
+# Dati personali Spotify (non committare)
+My_Spotify_Data*/
+Streaming_History*.json
+StreamingHistory*.json
