@@ -224,50 +224,53 @@ def test_kworb_fetch_uses_cache(tmp_path, monkeypatch):
     assert len(calls) == 1 and "spotify-stats-viz" in calls[0]
 
 
-# ---------- Generi (Wikidata + Kworb), senza rete ----------
+# ---------- Generi (MusicBrainz + Kworb), senza rete ----------
 from spotify_stats import genres as gn
 
 
-def _bind(**kv):
-    return {k: {"value": v} for k, v in kv.items()}
+def _mb_artist(mbid, name, tags):
+    return {"id": mbid, "name": name, "tags": [{"name": n, "count": c} for n, c in tags]}
 
 
-def test_genre_lookup_and_join(monkeypatch):
-    def fake(url, **kw):
-        if "wbsearchentities" in url:
-            return {"search": [{"id": "Q1", "label": "metal (film)"}, {"id": "Q38848", "label": "heavy metal"}]}
-        q = __import__("urllib.parse").parse.parse_qs(__import__("urllib.parse").parse.urlparse(url).query)["query"][0]
-        if "VALUES" in q:  # solo Q38848 è un genere musicale
-            return {"results": {"bindings": [_bind(g="http://www.wikidata.org/entity/Q38848")]}}
-        assert "wdt:P279*" in q and "wd:Q38848" in q
-        return {"results": {"bindings": [
-            _bind(spotify_id="A", name="Band A", genreLabel="thrash metal"),
-            _bind(spotify_id="A", name="Band A", genreLabel="heavy metal"),
-            _bind(spotify_id="B", name="Band B", genreLabel="heavy metal"),
-            _bind(spotify_id="Z", name="Fuori classifica", genreLabel="heavy metal")]}}
-
-    monkeypatch.setattr(gn, "_get_json", fake)
-    assert gn.find_genre("heavy metal") == ("Q38848", "heavy metal")
-    ga = gn.artists_in_genre("Q38848")
-    assert len(ga) == 3 and ga.set_index("spotify_id").loc["A", "genres"] == "heavy metal, thrash metal"
-
-    lst = pd.DataFrame({"rank": [1, 2, 3], "artist": ["Pop Star", "Band B", "Band A"], "spotify_id": ["P", "B", "A"],
-                        "listeners": [100, 50, 20]})
-    top = gn.top_by_listeners(lst, ga, 10)
-    assert list(top["artist"]) == ["Band B", "Band A"] and list(top["genre_rank"]) == [1, 2]  # niente Pop Star né 'Z'
+def test_norm():
+    assert gn.norm("Motörhead") == gn.norm("Motorhead") == "motorhead"
+    assert gn.norm("The Beatles") == "beatles" and gn.norm("AC/DC") == "ac dc"
 
 
-def test_genre_not_a_music_genre(monkeypatch):
-    import pytest
+def test_search_by_tag_threshold(monkeypatch):
+    page = {"artists": [
+        _mb_artist("m1", "Metallica", [("thrash metal", 67), ("heavy metal", 41)]),
+        _mb_artist("b1", "The Beatles", [("rock", 51), ("heavy metal", 1)]),   # pochi voti: scartato
+        _mb_artist("i1", "Iron Maiden", [("heavy metal", 54)])]}
+    monkeypatch.setattr(gn, "_get_json", lambda url, **kw: page)
+    df = gn.search_by_tag("heavy metal", pages=3, min_votes=5)
+    assert list(df["mb_name"]) == ["Metallica", "Iron Maiden"]  # 1 sola pagina (meno di 100 risultati)
+    assert df.iloc[0]["top_tags"].startswith("thrash metal")
 
-    def fake(url, **kw):
-        if "wbsearchentities" in url:
-            return {"search": [{"id": "Q5", "label": "human"}]}
-        return {"results": {"bindings": []}}
 
-    monkeypatch.setattr(gn, "_get_json", fake)
-    with pytest.raises(LookupError, match="non risulta un genere musicale"):
-        gn.find_genre("human")
+def test_top_by_listeners_verifies_spotify_id(monkeypatch):
+    tagged = pd.DataFrame({"mbid": ["m1", "i1", "x1"], "mb_name": ["Metallica", "Iron Maiden", "Pop Star"],
+                           "votes": [41, 54, 9], "top_tags": ["a", "b", "c"],
+                           "key": ["metallica", "iron maiden", "pop star"]})
+    lst = pd.DataFrame({"rank": [1, 2, 3, 4], "artist": ["Pop Star", "Metallica", "Iron Maiden", "Zzz"],
+                        "spotify_id": ["SX", "SM", "SI", "SZ"], "listeners": [90, 50, 40, 30]})
+    links = {"SX": "other-mbid", "SM": "m1", "SI": None}  # Pop Star: stesso nome ma altro artista; Iron Maiden senza link
+    monkeypatch.setattr(gn, "spotify_mbid", lambda sid, **kw: links[sid])
+    top = gn.top_by_listeners(lst, tagged, 10)
+    assert list(top["artist"]) == ["Metallica", "Iron Maiden"]   # omonimo scartato
+    assert list(top["verified"]) == [True, False] and list(top["genre_rank"]) == [1, 2]
+    assert list(gn.top_by_listeners(lst, tagged, 10, verify=False)["artist"]) == ["Pop Star", "Metallica", "Iron Maiden"]
+
+
+def test_spotify_mbid_parsing_and_404(monkeypatch):
+    monkeypatch.setattr(gn, "_get_json", lambda url, **kw: {"relations": [{"artist": {"id": "m1"}}]})
+    assert gn.spotify_mbid("SM") == "m1"
+
+    def nf(url, **kw):
+        raise gn.NotFound(url)
+
+    monkeypatch.setattr(gn, "_get_json", nf)
+    assert gn.spotify_mbid("SM") is None
 
 
 def test_kworb_listeners_have_spotify_ids():

@@ -72,9 +72,12 @@ Per rispetto del sito usa un User-Agent identificabile, pausa di 2 s tra le rich
 ## Query per genere: top artisti per ascoltatori mensili
 ```bash
 python -m spotify_stats --genre "heavy metal" --count 10
+python -m spotify_stats --genre "heavy metal,thrash metal" --count 10   # più tag insieme
 ```
-Wikidata (gratuito, senza chiave) fornisce gli artisti del genere con il loro ID Spotify, inclusi i sottogeneri
-(`--no-subgenres` per escluderli); i dati vengono incrociati con gli ascoltatori mensili di Kworb, che coprono i primi
-5.000 artisti (`--pages` per cambiare, 2.500 per pagina). Limite: compaiono solo gli artisti che su Wikidata hanno
-sia un genere sia l'ID Spotify, quindi la lista può non essere completa. Le risposte di Wikidata sono in cache 7 giorni
-in `data/wikidata_cache`.
+I tag di genere vengono da MusicBrainz (gratuito, senza chiave): artisti con quel tag votato almeno `--min-votes` volte
+(default 5; i tag con pochi voti sono rumorosi). Si incrociano per nome con gli ascoltatori mensili di Kworb (primi 5.000
+artisti, `--pages`) e ogni candidato viene verificato tramite il suo ID Spotify su MusicBrainz, così gli omonimi vengono scartati.
+`verified=False` indica che MusicBrainz non ha il link Spotify di quell'artista: il nome coincide ma non è verificato.
+Limiti: la lista dipende dai tag della community e dalle prime `--mb-pages` x 100 occorrenze della ricerca
+(default 10); aumentale o abbassa `--min-votes` per allargarla. MusicBrainz consente 1 richiesta al secondo: le risposte
+sono in cache 7 giorni in `data/musicbrainz_cache`, quindi la prima esecuzione è la più lenta.

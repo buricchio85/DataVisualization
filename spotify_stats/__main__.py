@@ -34,8 +34,10 @@ def main(argv=None) -> int:
     ap.add_argument("--country", default="global", help="paese per --kworb: global, it, us, gb... (default: global)")
     ap.add_argument("--period", default="daily", choices=["daily", "weekly"], help="periodo per --kworb (default: daily)")
     ap.add_argument("--refresh", action="store_true", help="ignora la cache di --kworb")
-    ap.add_argument("--genre", help="genere musicale (es. \"heavy metal\", jazz): top artisti per ascoltatori mensili Spotify")
-    ap.add_argument("--no-subgenres", action="store_true", help="con --genre: non includere i sottogeneri")
+    ap.add_argument("--genre", help="tag di genere (es. \"heavy metal\"; più tag separati da virgola): top artisti per ascoltatori mensili Spotify")
+    ap.add_argument("--min-votes", type=int, default=5, help="con --genre: voti minimi del tag su MusicBrainz (default: 5)")
+    ap.add_argument("--mb-pages", type=int, default=10, help="con --genre: pagine di risultati MusicBrainz da leggere, 100 ciascuna (default: 10)")
+    ap.add_argument("--no-verify", action="store_true", help="con --genre: salta la verifica per ID Spotify (più veloce)")
     ap.add_argument("--pages", type=int, default=2, help="con --genre: pagine di Kworb da incrociare, 2.500 artisti ciascuna (default: 2)")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
     ap.add_argument("--api-store", default=str(api.STORE_PATH), help="percorso dello store API")
@@ -43,17 +45,19 @@ def main(argv=None) -> int:
 
     if args.genre:
         n = args.count or 10
-        qid, gname = genres.find_genre(args.genre)
-        ga = genres.artists_in_genre(qid, subgenres=not args.no_subgenres)
+        tags = [g.strip() for g in args.genre.split(",") if g.strip()]
+        tagged = pd.concat([genres.search_by_tag(t, args.mb_pages, args.min_votes) for t in tags], ignore_index=True)
         lst = kworb.monthly_listeners(args.refresh, args.pages)
-        top = genres.top_by_listeners(lst, ga, n)
-        sub = "" if args.no_subgenres else " (sottogeneri inclusi)"
-        print(f"Genere: {gname} [{qid}]{sub}: {len(ga)} artisti su Wikidata, {len(top)} mostrati "
-              f"tra i primi {len(lst)} per ascoltatori mensili su Spotify (Kworb)\n")
+        top = genres.top_by_listeners(lst, tagged, n, verify=not args.no_verify)
         if top.empty:
-            ap.error("nessun artista di questo genere tra quelli più ascoltati")
-        print(top[["genre_rank", "artist", "listeners", "rank", "genres"]].rename(
-            columns={"genre_rank": "#", "rank": "pos_globale", "listeners": "ascoltatori_mensili"}).to_string(index=False))
+            ap.error("nessun artista di questo genere tra quelli più ascoltati: prova --min-votes più basso o più --mb-pages")
+        gname = " + ".join(tags)
+        print(f"Genere: {gname} (tag MusicBrainz con almeno {args.min_votes} voti): {len(tagged)} artisti taggati, "
+              f"incrociati con i primi {len(lst)} per ascoltatori mensili su Spotify (Kworb)\n")
+        print(top[["genre_rank", "artist", "listeners", "rank", "votes", "top_tags", "verified"]].rename(
+            columns={"genre_rank": "#", "rank": "pos_globale", "listeners": "ascoltatori_mensili", "votes": "voti_tag"}).to_string(index=False))
+        if not top["verified"].all():
+            print("\nverified=False: MusicBrainz non ha il link Spotify di quell'artista, il nome coincide ma non è verificato.")
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         f = charts.kworb_top_listeners(top, out, n, f"Top {len(top)} artisti {gname} per ascoltatori mensili su Spotify",
