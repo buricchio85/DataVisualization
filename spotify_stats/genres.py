@@ -7,7 +7,7 @@ Procedura:
   3. Verifica per ID Spotify: MusicBrainz collega molti artisti al loro URL Spotify; se punta a un artista
      diverso (omonimo) il candidato viene scartato. Se MusicBrainz non ha il link, il candidato resta
      ma `verified` è False.
-Limiti: l'elenco dipende dai tag della community (copertura non completa) e dalle prime `pages` x 100 pagine di risultati.
+Limiti: l'elenco dipende dai tag della community (copertura non completa) e dai primi 500 risultati della ricerca (limite di MusicBrainz).
 """
 from __future__ import annotations
 
@@ -76,10 +76,13 @@ def norm(name: str) -> str:
     return re.sub(r"^the ", "", s)
 
 
-def search_by_tag(tag: str, pages: int = 10, min_votes: int = 5, **kw) -> pd.DataFrame:
+MAX_PAGES = 5  # MusicBrainz restituisce al massimo 500 risultati per ricerca
+
+
+def search_by_tag(tag: str, pages: int = MAX_PAGES, min_votes: int = 5, **kw) -> pd.DataFrame:
     """Artisti con il tag `tag` votato almeno `min_votes` volte (prime pages x 100 occorrenze della ricerca)."""
     rows = []
-    for p in range(pages):
+    for p in range(min(pages, MAX_PAGES)):
         q = urllib.parse.urlencode({"query": f'tag:"{tag}"', "fmt": "json", "limit": 100, "offset": p * 100})
         artists = _get_json(f"{BASE}/artist?{q}", **kw).get("artists", [])
         for a in artists:

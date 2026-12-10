@@ -78,6 +78,6 @@ I tag di genere vengono da MusicBrainz (gratuito, senza chiave): artisti con que
 (default 5; i tag con pochi voti sono rumorosi). Si incrociano per nome con gli ascoltatori mensili di Kworb (primi 5.000
 artisti, `--pages`) e ogni candidato viene verificato tramite il suo ID Spotify su MusicBrainz, così gli omonimi vengono scartati.
 `verified=False` indica che MusicBrainz non ha il link Spotify di quell'artista: il nome coincide ma non è verificato.
-Limiti: la lista dipende dai tag della community e dalle prime `--mb-pages` x 100 occorrenze della ricerca
-(default 10); aumentale o abbassa `--min-votes` per allargarla. MusicBrainz consente 1 richiesta al secondo: le risposte
+Limiti: la lista dipende dai tag della community e dai primi 500 risultati della ricerca per tag (limite di MusicBrainz);
+per allargarla abbassa `--min-votes` o aggiungi tag affini separati da virgola. MusicBrainz consente 1 richiesta al secondo: le risposte
 sono in cache 7 giorni in `data/musicbrainz_cache`, quindi la prima esecuzione è la più lenta.

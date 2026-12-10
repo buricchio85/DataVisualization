@@ -36,7 +36,7 @@ def main(argv=None) -> int:
     ap.add_argument("--refresh", action="store_true", help="ignora la cache di --kworb")
     ap.add_argument("--genre", help="tag di genere (es. \"heavy metal\"; più tag separati da virgola): top artisti per ascoltatori mensili Spotify")
     ap.add_argument("--min-votes", type=int, default=5, help="con --genre: voti minimi del tag su MusicBrainz (default: 5)")
-    ap.add_argument("--mb-pages", type=int, default=10, help="con --genre: pagine di risultati MusicBrainz da leggere, 100 ciascuna (default: 10)")
+    ap.add_argument("--mb-pages", type=int, default=5, help="con --genre: pagine di risultati MusicBrainz, 100 ciascuna (massimo 5, default: 5)")
     ap.add_argument("--no-verify", action="store_true", help="con --genre: salta la verifica per ID Spotify (più veloce)")
     ap.add_argument("--pages", type=int, default=2, help="con --genre: pagine di Kworb da incrociare, 2.500 artisti ciascuna (default: 2)")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
@@ -50,7 +50,7 @@ def main(argv=None) -> int:
         lst = kworb.monthly_listeners(args.refresh, args.pages)
         top = genres.top_by_listeners(lst, tagged, n, verify=not args.no_verify)
         if top.empty:
-            ap.error("nessun artista di questo genere tra quelli più ascoltati: prova --min-votes più basso o più --mb-pages")
+            ap.error("nessun artista di questo genere tra quelli più ascoltati: prova --min-votes più basso o aggiungi tag affini (es. \"heavy metal,thrash metal\")")
         gname = " + ".join(tags)
         print(f"Genere: {gname} (tag MusicBrainz con almeno {args.min_votes} voti): {len(tagged)} artisti taggati, "
               f"incrociati con i primi {len(lst)} per ascoltatori mensili su Spotify (Kworb)\n")
