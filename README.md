@@ -16,3 +16,22 @@ pytest                                    # test
 Grafici prodotti in `output/`: top artisti, top brani, ore per mese, ascolti per ora, mappa giorno × ora.
 Gli ascolti nei grafici di ora/giorno sono nel fuso `Europe/Rome` (cambiabile con `--tz`).
 I file dell'export contengono dati personali: sono esclusi da git via `.gitignore`.
+
+## Dati recenti via Web API (account free ok)
+1. Su https://developer.spotify.com/dashboard crea un'app e registra il Redirect URI `http://127.0.0.1:8888/callback`.
+2. Esporta il Client ID (nessun secret: si usa OAuth PKCE):
+```bash
+export SPOTIFY_CLIENT_ID=<client_id>
+```
+3. Raccogli gli ascolti (la prima volta si apre il browser per l'autorizzazione; il token è in `~/.config/spotify_stats/token.json`):
+```bash
+python -m spotify_stats.api sync     # ultimi 50 ascolti -> data/api_history.json (senza duplicati)
+python -m spotify_stats.api top      # top artisti/brani: 4 settimane, 6 mesi, ~1 anno
+```
+4. Genera i grafici unendo export e dati API (i doppioni vengono eliminati):
+```bash
+python -m spotify_stats "<cartella_export>" --api
+```
+Limiti dell'API: `recently-played` dà solo gli ultimi 50 ascolti, quindi lancia `sync` spesso (es. ogni giorno)
+per costruire lo storico. Non fornisce i ms realmente ascoltati (si usa la durata del brano), quindi gli ore
+dei brani saltati sono sovrastimate. Le regole per gli sviluppatori cambiano: verifica sul portale.

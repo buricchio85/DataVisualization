@@ -71,3 +71,15 @@ def load_history(path: str | Path, tz: str = "Europe/Rome") -> pd.DataFrame:
     df = _normalize(records)
     df["ts"] = df["ts"].dt.tz_convert(tz)
     return df.sort_values("ts").reset_index(drop=True)
+
+
+def merge_histories(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Unisce più cronologie (export + API) eliminando gli ascolti duplicati
+    (stesso brano, stesso istante di fine al secondo)."""
+    frames = [f for f in frames if not f.empty]
+    if not frames:
+        return pd.DataFrame(columns=COLUMNS)
+    df = pd.concat(frames, ignore_index=True)
+    key = df["ts"].dt.floor("s")
+    df = df.assign(_k=key).drop_duplicates(subset=["_k", "artist", "track"]).drop(columns="_k")
+    return df.sort_values("ts").reset_index(drop=True)
