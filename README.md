@@ -56,3 +56,15 @@ Nessun account, chiave o download: legge le classifiche globali (artisti, brani)
 di ListenBrainz. Sono ascolti della community ListenBrainz, **non** di Spotify. Intervalli: this_week, this_month, this_year,
 week, month, quarter, half_yearly, year, all_time. Se il sito risponde con una pagina di verifica anti-bot invece del JSON,
 il programma lo segnala: riprova più tardi o da un'altra rete.
+
+## Classifiche Spotify globali automatiche: Kworb
+```bash
+python -m spotify_stats --kworb                                   # Global, giornaliera
+python -m spotify_stats --kworb --country it --period weekly --count 20
+```
+Legge da kworb.net (aggregatore pubblico delle classifiche di Spotify Charts) gli **stream reali** per brano
+(giorno/settimana e totale storico) e gli **ascoltatori mensili** degli artisti. Grafici: top brani, top artisti per stream
+in classifica, top artisti per ascoltatori mensili. Codici paese: `global`, `it`, `us`, `gb`, ecc.
+Non è un'API ufficiale: il layout può cambiare o il sito può bloccare i client automatici (il programma lo segnala).
+Per rispetto del sito usa un User-Agent identificabile, pausa di 2 s tra le richieste e cache di 3 ore in `data/kworb_cache`
+(`--refresh` la ignora). La classifica contiene solo i primi 200 brani di Spotify Charts.

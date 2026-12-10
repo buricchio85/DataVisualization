@@ -5,6 +5,7 @@
     python -m spotify_stats --api               # solo ascolti raccolti via Web API
     python -m spotify_stats --charts <cartella_csv>   # classifiche globali da CSV di Spotify Charts
     python -m spotify_stats --global [--range this_week]  # ascolti globali da ListenBrainz (automatico)
+    python -m spotify_stats --kworb [--country global] [--period daily]  # classifiche Spotify da kworb.net
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import api, charts, listenbrainz, sample, spotify_charts, stats
+from . import api, charts, kworb, listenbrainz, sample, spotify_charts, stats
 from .loader import load_history, merge_histories
 
 
@@ -28,9 +29,31 @@ def main(argv=None) -> int:
     ap.add_argument("--global", dest="glob", action="store_true", help="ascolti globali da ListenBrainz (nessun account né download)")
     ap.add_argument("--range", default="this_week", choices=listenbrainz.RANGES, help="intervallo per --global (default: this_week)")
     ap.add_argument("--count", type=int, default=25, help="quante posizioni per --global (default: 25)")
+    ap.add_argument("--kworb", action="store_true", help="classifiche Spotify (stream reali) e ascoltatori mensili da kworb.net")
+    ap.add_argument("--country", default="global", help="paese per --kworb: global, it, us, gb... (default: global)")
+    ap.add_argument("--period", default="daily", choices=["daily", "weekly"], help="periodo per --kworb (default: daily)")
+    ap.add_argument("--refresh", action="store_true", help="ignora la cache di --kworb")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
     ap.add_argument("--api-store", default=str(api.STORE_PATH), help="percorso dello store API")
     args = ap.parse_args(argv)
+
+    if args.kworb:
+        c = kworb.chart(args.country, args.period, args.refresh)
+        lst = kworb.monthly_listeners(args.refresh)
+        label = f"{args.country} {args.period} ({c['date'].iloc[0].date()})"
+        print(f"Classifica Spotify {label}, top 10:")
+        print(c.head(10)[["rank", "artist", "track", "streams", "total_streams"]].to_string(index=False))
+        print("\nTop 10 artisti per ascoltatori mensili:")
+        print(lst.head(10)[["rank", "artist", "listeners"]].to_string(index=False))
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        files = [charts.kworb_top_tracks(c, out, args.count, label),
+                 charts.kworb_top_artists(kworb.artists_from_chart(c), out, args.count, label),
+                 charts.kworb_top_listeners(lst, out, args.count)]
+        print("\nGrafici salvati:")
+        for f in files:
+            print(" ", f)
+        return 0
 
     if args.glob:
         a = listenbrainz.top_artists(args.range, args.count)

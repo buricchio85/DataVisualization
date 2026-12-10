@@ -237,3 +237,38 @@ def make_lb_all(artists, tracks, activity, out: str | Path, range_: str) -> list
     if len(activity) >= 2:
         files.append(lb_activity(activity, out, range_))
     return files
+
+
+# ---------- Kworb (classifiche Spotify) ----------
+def kworb_top_tracks(df, out: Path, n: int, label: str):
+    d = df.head(n)
+    labels = [f"{r.track} – {r.artist}" for r in d.itertuples()]
+    fig, ax = plt.subplots(figsize=(8.5, 0.4 * len(d) + 1.2))
+    _barh(ax, labels, d["streams"] / 1e6)
+    _style(ax, "x")
+    ax.set_title(f"Top {len(d)} brani Spotify – {label}", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("stream, milioni", color=MUTED)
+    _label_bars(ax, d["streams"] / 1e6, lambda v: f"{v:.2f}")
+    return _save(fig, out, "kworb_top_brani")
+
+
+def kworb_top_listeners(df, out: Path, n: int):
+    d = df.head(n)
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(d) + 1.2))
+    _barh(ax, d["artist"], d["listeners"] / 1e6)
+    _style(ax, "x")
+    ax.set_title(f"Top {len(d)} artisti per ascoltatori mensili su Spotify", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("ascoltatori mensili, milioni", color=MUTED)
+    _label_bars(ax, d["listeners"] / 1e6, lambda v: f"{v:.1f}")
+    return _save(fig, out, "kworb_ascoltatori_mensili")
+
+
+def kworb_top_artists(df, out: Path, n: int, label: str):
+    d = df.head(n)
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(d) + 1.2))
+    _barh(ax, d["artist"], d["streams"] / 1e6)
+    _style(ax, "x")
+    ax.set_title(f"Top {len(d)} artisti per stream in classifica – {label}", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("stream, milioni (somma dei brani in classifica, artista principale)", color=MUTED)
+    _label_bars(ax, d["streams"] / 1e6, lambda v: f"{v:.2f}")
+    return _save(fig, out, "kworb_top_artisti")

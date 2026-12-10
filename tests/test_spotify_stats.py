@@ -1,5 +1,7 @@
 import json
 
+import pandas as pd
+
 from spotify_stats import sample, stats
 from spotify_stats.loader import load_history
 
@@ -170,3 +172,53 @@ def test_bar_charts_keep_duplicate_labels(tmp_path):
     assert widths == [435961, 47060, 18403]  # tre barre distinte, nell'ordine dei dati
     assert ax.get_ylim()[0] > ax.get_ylim()[1]  # primo elemento in alto
     plt.close(fig)
+
+
+# ---------- Kworb (HTML reali ridotti a poche righe) ----------
+from pathlib import Path as _P
+from spotify_stats import kworb
+
+FIX = _P(__file__).parent / "fixtures"
+
+
+def test_kworb_daily_parse():
+    df = kworb.parse_chart((FIX / "kworb_global_daily.html").read_text(encoding="utf-8"), "daily")
+    assert len(df) == 4
+    r = df.iloc[0]
+    assert (r["rank"], r["artist"], r["track"]) == (1, "Wham!", "Last Christmas")
+    assert r["streams"] == 6_084_633 and r["streams_delta"] == 472_990 and r["total_streams"] == 1_937_366_808
+    assert df.iloc[1]["streams_delta"] == 197_532 and df["date"].iloc[0] == pd.Timestamp("2026-12-08")
+
+
+def test_kworb_weekly_parse_with_features():
+    df = kworb.parse_chart((FIX / "kworb_global_weekly.html").read_text(encoding="utf-8"), "weekly")
+    j = df[df["artist"] == "Justice"].iloc[0]
+    assert j["track"] == "Flower In A Hurricane" and "SZA" in j["all_artists"] and j["streams"] == 30_845_687
+    assert j["streams_delta"] == -2_897_217 and j["total_streams"] == 100_064_653
+
+
+def test_kworb_listeners_parse_and_cli(tmp_path, monkeypatch):
+    html = {"daily": (FIX / "kworb_global_daily.html").read_text(encoding="utf-8"),
+            "listeners": (FIX / "kworb_listeners.html").read_text(encoding="utf-8")}
+    monkeypatch.setattr(kworb, "fetch", lambda url, refresh=False, cache_dir=None: html["listeners" if "listeners" in url else "daily"])
+    ls = kworb.monthly_listeners()
+    assert ls.iloc[0]["artist"] == "Justin Bieber" and ls.iloc[0]["listeners"] == 122_980_553
+    from spotify_stats.__main__ import main
+    assert main(["--kworb", "--count", "4", "--out", str(tmp_path)]) == 0
+    for n in ("kworb_top_brani", "kworb_top_artisti", "kworb_ascoltatori_mensili"):
+        assert (tmp_path / f"{n}.png").exists()
+
+
+def test_kworb_fetch_uses_cache(tmp_path, monkeypatch):
+    calls = []
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return b"<html>ok</html>"
+
+    monkeypatch.setattr(kworb, "MIN_DELAY_S", 0)
+    monkeypatch.setattr(kworb.urllib.request, "urlopen", lambda req, timeout=0: calls.append(req.get_header("User-agent")) or R())
+    assert kworb.fetch("https://kworb.net/spotify/x.html", cache_dir=tmp_path) == "<html>ok</html>"
+    kworb.fetch("https://kworb.net/spotify/x.html", cache_dir=tmp_path)
+    assert len(calls) == 1 and "spotify-stats-viz" in calls[0]
