@@ -252,15 +252,15 @@ def kworb_top_tracks(df, out: Path, n: int, label: str):
     return _save(fig, out, "kworb_top_brani")
 
 
-def kworb_top_listeners(df, out: Path, n: int):
+def kworb_top_listeners(df, out: Path, n: int, title: str | None = None, name: str = "kworb_ascoltatori_mensili"):
     d = df.head(n)
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(d) + 1.2))
     _barh(ax, d["artist"], d["listeners"] / 1e6)
     _style(ax, "x")
-    ax.set_title(f"Top {len(d)} artisti per ascoltatori mensili su Spotify", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_title(title or f"Top {len(d)} artisti per ascoltatori mensili su Spotify", loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel("ascoltatori mensili, milioni", color=MUTED)
     _label_bars(ax, d["listeners"] / 1e6, lambda v: f"{v:.1f}")
-    return _save(fig, out, "kworb_ascoltatori_mensili")
+    return _save(fig, out, name)
 
 
 def kworb_top_artists(df, out: Path, n: int, label: str):

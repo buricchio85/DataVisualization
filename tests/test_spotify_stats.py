@@ -222,3 +222,54 @@ def test_kworb_fetch_uses_cache(tmp_path, monkeypatch):
     assert kworb.fetch("https://kworb.net/spotify/x.html", cache_dir=tmp_path) == "<html>ok</html>"
     kworb.fetch("https://kworb.net/spotify/x.html", cache_dir=tmp_path)
     assert len(calls) == 1 and "spotify-stats-viz" in calls[0]
+
+
+# ---------- Generi (Wikidata + Kworb), senza rete ----------
+from spotify_stats import genres as gn
+
+
+def _bind(**kv):
+    return {k: {"value": v} for k, v in kv.items()}
+
+
+def test_genre_lookup_and_join(monkeypatch):
+    def fake(url, **kw):
+        if "wbsearchentities" in url:
+            return {"search": [{"id": "Q1", "label": "metal (film)"}, {"id": "Q38848", "label": "heavy metal"}]}
+        q = __import__("urllib.parse").parse.parse_qs(__import__("urllib.parse").parse.urlparse(url).query)["query"][0]
+        if "VALUES" in q:  # solo Q38848 è un genere musicale
+            return {"results": {"bindings": [_bind(g="http://www.wikidata.org/entity/Q38848")]}}
+        assert "wdt:P279*" in q and "wd:Q38848" in q
+        return {"results": {"bindings": [
+            _bind(spotify_id="A", name="Band A", genreLabel="thrash metal"),
+            _bind(spotify_id="A", name="Band A", genreLabel="heavy metal"),
+            _bind(spotify_id="B", name="Band B", genreLabel="heavy metal"),
+            _bind(spotify_id="Z", name="Fuori classifica", genreLabel="heavy metal")]}}
+
+    monkeypatch.setattr(gn, "_get_json", fake)
+    assert gn.find_genre("heavy metal") == ("Q38848", "heavy metal")
+    ga = gn.artists_in_genre("Q38848")
+    assert len(ga) == 3 and ga.set_index("spotify_id").loc["A", "genres"] == "heavy metal, thrash metal"
+
+    lst = pd.DataFrame({"rank": [1, 2, 3], "artist": ["Pop Star", "Band B", "Band A"], "spotify_id": ["P", "B", "A"],
+                        "listeners": [100, 50, 20]})
+    top = gn.top_by_listeners(lst, ga, 10)
+    assert list(top["artist"]) == ["Band B", "Band A"] and list(top["genre_rank"]) == [1, 2]  # niente Pop Star né 'Z'
+
+
+def test_genre_not_a_music_genre(monkeypatch):
+    import pytest
+
+    def fake(url, **kw):
+        if "wbsearchentities" in url:
+            return {"search": [{"id": "Q5", "label": "human"}]}
+        return {"results": {"bindings": []}}
+
+    monkeypatch.setattr(gn, "_get_json", fake)
+    with pytest.raises(LookupError, match="non risulta un genere musicale"):
+        gn.find_genre("human")
+
+
+def test_kworb_listeners_have_spotify_ids():
+    ls = kworb.parse_listeners((FIX / "kworb_listeners.html").read_text(encoding="utf-8"))
+    assert ls.iloc[0]["spotify_id"] == "1uNFoZAHBGtllmzznpCI3s"

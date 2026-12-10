@@ -68,3 +68,13 @@ in classifica, top artisti per ascoltatori mensili. Codici paese: `global`, `it`
 Non è un'API ufficiale: il layout può cambiare o il sito può bloccare i client automatici (il programma lo segnala).
 Per rispetto del sito usa un User-Agent identificabile, pausa di 2 s tra le richieste e cache di 3 ore in `data/kworb_cache`
 (`--refresh` la ignora). La classifica contiene solo i primi 200 brani di Spotify Charts.
+
+## Query per genere: top artisti per ascoltatori mensili
+```bash
+python -m spotify_stats --genre "heavy metal" --count 10
+```
+Wikidata (gratuito, senza chiave) fornisce gli artisti del genere con il loro ID Spotify, inclusi i sottogeneri
+(`--no-subgenres` per escluderli); i dati vengono incrociati con gli ascoltatori mensili di Kworb, che coprono i primi
+5.000 artisti (`--pages` per cambiare, 2.500 per pagina). Limite: compaiono solo gli artisti che su Wikidata hanno
+sia un genere sia l'ID Spotify, quindi la lista può non essere completa. Le risposte di Wikidata sono in cache 7 giorni
+in `data/wikidata_cache`.

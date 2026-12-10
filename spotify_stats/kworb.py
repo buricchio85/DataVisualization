@@ -134,7 +134,11 @@ def parse_chart(html: str, period: str = "daily") -> pd.DataFrame:
 def parse_listeners(html: str) -> pd.DataFrame:
     p = _Table()
     p.feed(html)
-    rows = [{"rank": _num(r[0]["text"]), "artist": r[1]["text"], "listeners": _num(r[2]["text"]),
+    def sid(r):
+        m = re.search(r"artist/([A-Za-z0-9]+)_songs", r[1]["links"][0]["href"]) if r[1]["links"] else None
+        return m[1] if m else None
+
+    rows = [{"rank": _num(r[0]["text"]), "artist": r[1]["text"], "spotify_id": sid(r), "listeners": _num(r[2]["text"]),
              "daily_change": _num(r[3]["text"]), "peak_rank": _num(r[4]["text"]), "peak_listeners": _num(r[5]["text"])}
             for r in p.rows[1:] if len(r) >= 6]
     return pd.DataFrame(rows)
@@ -151,8 +155,10 @@ def chart(country: str = "global", period: str = "daily", refresh: bool = False)
     return df
 
 
-def monthly_listeners(refresh: bool = False) -> pd.DataFrame:
-    df = parse_listeners(fetch(f"{BASE}/listeners.html", refresh))
+def monthly_listeners(refresh: bool = False, pages: int = 1) -> pd.DataFrame:
+    """Artisti per ascoltatori mensili. Ogni pagina ha 2.500 artisti (pagina 1 = i più ascoltati)."""
+    frames = [parse_listeners(fetch(f"{BASE}/listeners{'' if i == 1 else i}.html", refresh)) for i in range(1, pages + 1)]
+    df = pd.concat(frames, ignore_index=True)
     if df.empty:
         raise RuntimeError("Nessuna riga trovata in listeners.html: il layout di kworb.net potrebbe essere cambiato.")
     return df

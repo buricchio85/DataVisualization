@@ -6,6 +6,7 @@
     python -m spotify_stats --charts <cartella_csv>   # classifiche globali da CSV di Spotify Charts
     python -m spotify_stats --global [--range this_week]  # ascolti globali da ListenBrainz (automatico)
     python -m spotify_stats --kworb [--country global] [--period daily]  # classifiche Spotify da kworb.net
+    python -m spotify_stats --genre "heavy metal" --count 10             # top artisti di un genere per ascoltatori mensili
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import api, charts, kworb, listenbrainz, sample, spotify_charts, stats
+from . import api, charts, genres, kworb, listenbrainz, sample, spotify_charts, stats
 from .loader import load_history, merge_histories
 
 
@@ -28,14 +29,37 @@ def main(argv=None) -> int:
     ap.add_argument("--charts", metavar="CSV_DIR", help="legge i CSV di Spotify Charts (ascolti globali) invece della cronologia personale")
     ap.add_argument("--global", dest="glob", action="store_true", help="ascolti globali da ListenBrainz (nessun account né download)")
     ap.add_argument("--range", default="this_week", choices=listenbrainz.RANGES, help="intervallo per --global (default: this_week)")
-    ap.add_argument("--count", type=int, default=25, help="quante posizioni per --global (default: 25)")
+    ap.add_argument("--count", type=int, default=None, help="quante posizioni (default: 25; 10 per --genre)")
     ap.add_argument("--kworb", action="store_true", help="classifiche Spotify (stream reali) e ascoltatori mensili da kworb.net")
     ap.add_argument("--country", default="global", help="paese per --kworb: global, it, us, gb... (default: global)")
     ap.add_argument("--period", default="daily", choices=["daily", "weekly"], help="periodo per --kworb (default: daily)")
     ap.add_argument("--refresh", action="store_true", help="ignora la cache di --kworb")
+    ap.add_argument("--genre", help="genere musicale (es. \"heavy metal\", jazz): top artisti per ascoltatori mensili Spotify")
+    ap.add_argument("--no-subgenres", action="store_true", help="con --genre: non includere i sottogeneri")
+    ap.add_argument("--pages", type=int, default=2, help="con --genre: pagine di Kworb da incrociare, 2.500 artisti ciascuna (default: 2)")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
     ap.add_argument("--api-store", default=str(api.STORE_PATH), help="percorso dello store API")
     args = ap.parse_args(argv)
+
+    if args.genre:
+        n = args.count or 10
+        qid, gname = genres.find_genre(args.genre)
+        ga = genres.artists_in_genre(qid, subgenres=not args.no_subgenres)
+        lst = kworb.monthly_listeners(args.refresh, args.pages)
+        top = genres.top_by_listeners(lst, ga, n)
+        sub = "" if args.no_subgenres else " (sottogeneri inclusi)"
+        print(f"Genere: {gname} [{qid}]{sub}: {len(ga)} artisti su Wikidata, {len(top)} mostrati "
+              f"tra i primi {len(lst)} per ascoltatori mensili su Spotify (Kworb)\n")
+        if top.empty:
+            ap.error("nessun artista di questo genere tra quelli più ascoltati")
+        print(top[["genre_rank", "artist", "listeners", "rank", "genres"]].rename(
+            columns={"genre_rank": "#", "rank": "pos_globale", "listeners": "ascoltatori_mensili"}).to_string(index=False))
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        f = charts.kworb_top_listeners(top, out, n, f"Top {len(top)} artisti {gname} per ascoltatori mensili su Spotify",
+                                       "genere_" + "".join(c if c.isalnum() else "_" for c in gname.lower()))
+        print("\nGrafico salvato:\n ", f)
+        return 0
 
     if args.kworb:
         c = kworb.chart(args.country, args.period, args.refresh)
@@ -47,17 +71,17 @@ def main(argv=None) -> int:
         print(lst.head(10)[["rank", "artist", "listeners"]].to_string(index=False))
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
-        files = [charts.kworb_top_tracks(c, out, args.count, label),
-                 charts.kworb_top_artists(kworb.artists_from_chart(c), out, args.count, label),
-                 charts.kworb_top_listeners(lst, out, args.count)]
+        files = [charts.kworb_top_tracks(c, out, args.count or 25, label),
+                 charts.kworb_top_artists(kworb.artists_from_chart(c), out, args.count or 25, label),
+                 charts.kworb_top_listeners(lst, out, args.count or 25)]
         print("\nGrafici salvati:")
         for f in files:
             print(" ", f)
         return 0
 
     if args.glob:
-        a = listenbrainz.top_artists(args.range, args.count)
-        t = listenbrainz.top_tracks(args.range, args.count)
+        a = listenbrainz.top_artists(args.range, args.count or 25)
+        t = listenbrainz.top_tracks(args.range, args.count or 25)
         act = listenbrainz.listening_activity(args.range)
         if a.empty and t.empty:
             ap.error(f"ListenBrainz non ha ancora statistiche per l'intervallo '{args.range}': prova un altro --range")
