@@ -35,7 +35,7 @@ def main(argv=None) -> int:
     ap.add_argument("--period", default="daily", choices=["daily", "weekly"], help="periodo per --kworb (default: daily)")
     ap.add_argument("--refresh", action="store_true", help="ignora la cache di --kworb")
     ap.add_argument("--genre", help="tag di genere (es. \"heavy metal\"; più tag separati da virgola): top artisti per ascoltatori mensili Spotify")
-    ap.add_argument("--min-votes", type=int, default=5, help="con --genre: voti minimi del tag su MusicBrainz (default: 5)")
+    ap.add_argument("--min-votes", type=int, default=10, help="con --genre: voti minimi del tag su MusicBrainz (default: 10)")
     ap.add_argument("--mb-pages", type=int, default=5, help="con --genre: pagine di risultati MusicBrainz, 100 ciascuna (massimo 5, default: 5)")
     ap.add_argument("--no-verify", action="store_true", help="con --genre: salta la verifica per ID Spotify (più veloce)")
     ap.add_argument("--pages", type=int, default=2, help="con --genre: pagine di Kworb da incrociare, 2.500 artisti ciascuna (default: 2)")
