@@ -30,6 +30,21 @@ def _style(ax, grid_axis="x"):
     ax.set_axisbelow(True)
 
 
+def _barh(ax, labels, values):
+    """Barre orizzontali per posizione (dall'alto in basso), non per etichetta:
+    etichette uguali (es. due artisti omonimi) restano righe distinte."""
+    labels, values = list(labels), list(values)
+    pos = range(len(labels))
+    ax.barh(pos, values, color=BAR, height=0.6)
+    ax.set_yticks(list(pos), labels)
+    ax.invert_yaxis()
+
+
+def _label_bars(ax, values, fmt):
+    for y, v in enumerate(values):
+        ax.text(v, y, "  " + fmt(v), va="center", color=INK, fontsize=9)
+
+
 def _save(fig, out: Path, name: str) -> Path:
     p = out / f"{name}.png"
     fig.savefig(p, dpi=150, bbox_inches="tight", facecolor="white")
@@ -39,12 +54,11 @@ def _save(fig, out: Path, name: str) -> Path:
 
 def _hbar(labels, values, title, xlabel, out, name):
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(labels) + 1.2))
-    ax.barh(labels[::-1], values[::-1], color=BAR, height=0.6)
+    _barh(ax, labels, values)
     _style(ax, "x")
     ax.set_title(title, loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel(xlabel, color=MUTED)
-    for y, v in enumerate(values[::-1]):
-        ax.text(v, y, f"  {v:,.0f}" if v >= 10 else f"  {v:.1f}", va="center", color=INK, fontsize=9)
+    _label_bars(ax, values, lambda v: f"{v:,.0f}" if v >= 10 else f"{v:.1f}")
     return _save(fig, out, name)
 
 
@@ -117,7 +131,7 @@ MARKERS = ["o", "s", "^", "D", "v"]
 
 
 def _fmt_streams(v: float) -> str:
-    return f"{v / 1e6:.1f} M" if v >= 1e6 else f"{v / 1e3:.0f} k"
+    return f"{v / 1e6:.2f} M" if v >= 1e6 else f"{v / 1e3:.0f} k"
 
 
 def charts_top_tracks(df, out: Path, n=15):
@@ -126,12 +140,11 @@ def charts_top_tracks(df, out: Path, n=15):
     t = sc.top_tracks(df, n)
     labels = [f"{r.track} – {str(r.artist).split(',')[0]}" for r in t.itertuples()]
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(labels) + 1.2))
-    ax.barh(labels[::-1], t["streams"][::-1] / 1e6, color=BAR, height=0.6)
+    _barh(ax, labels, t["streams"] / 1e6)
     _style(ax, "x")
     ax.set_title(f"Top {n} brani per stream (Spotify Charts)", loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel("stream, milioni (somma delle classifiche caricate)", color=MUTED)
-    for y, v in enumerate(t["streams"][::-1] / 1e6):
-        ax.text(v, y, f"  {v:.1f}", va="center", color=INK, fontsize=9)
+    _label_bars(ax, t["streams"] / 1e6, lambda v: f"{v:.1f}")
     return _save(fig, out, "charts_top_brani")
 
 
@@ -140,12 +153,11 @@ def charts_top_artists(df, out: Path, n=15):
 
     t = sc.top_artists(df, n)
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(t) + 1.2))
-    ax.barh(t["artist"][::-1], t["streams"][::-1] / 1e6, color=BAR, height=0.6)
+    _barh(ax, t["artist"], t["streams"] / 1e6)
     _style(ax, "x")
     ax.set_title(f"Top {n} artisti per stream (Spotify Charts)", loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel("stream, milioni (collaborazioni contate per ogni artista)", color=MUTED)
-    for y, v in enumerate(t["streams"][::-1] / 1e6):
-        ax.text(v, y, f"  {v:.1f}", va="center", color=INK, fontsize=9)
+    _label_bars(ax, t["streams"] / 1e6, lambda v: f"{v:.1f}")
     return _save(fig, out, "charts_top_artisti")
 
 
@@ -182,24 +194,22 @@ def make_charts_all(df, out: str | Path) -> list[Path]:
 # ---------- ListenBrainz (ascolti globali) ----------
 def lb_top_artists(df, out: Path, range_: str):
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(df) + 1.2))
-    ax.barh(df["artist"][::-1], df["listens"][::-1], color=BAR, height=0.6)
+    _barh(ax, df["artist"], df["listens"])
     _style(ax, "x")
     ax.set_title(f"Top {len(df)} artisti globali ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel("ascolti", color=MUTED)
-    for y, v in enumerate(df["listens"][::-1]):
-        ax.text(v, y, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
+    _label_bars(ax, df["listens"], lambda v: f"{v:,.0f}")
     return _save(fig, out, "lb_top_artisti")
 
 
 def lb_top_tracks(df, out: Path, range_: str):
     labels = [f"{r.track} – {r.artist}" for r in df.itertuples()]
     fig, ax = plt.subplots(figsize=(8, 0.4 * len(df) + 1.2))
-    ax.barh(labels[::-1], df["listens"][::-1], color=BAR, height=0.6)
+    _barh(ax, labels, df["listens"])
     _style(ax, "x")
     ax.set_title(f"Top {len(df)} brani globali ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_xlabel("ascolti", color=MUTED)
-    for y, v in enumerate(df["listens"][::-1]):
-        ax.text(v, y, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
+    _label_bars(ax, df["listens"], lambda v: f"{v:,.0f}")
     return _save(fig, out, "lb_top_brani")
 
 
@@ -209,6 +219,9 @@ def lb_activity(df, out: Path, range_: str):
             markeredgecolor="white", markeredgewidth=1.2)
     _style(ax, "y")
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: _fmt_streams(v)))
+    ax.set_xticks(list(df["start"]))
+    ax.set_xticklabels([d.strftime("%d %b") for d in df["start"]], rotation=0 if len(df) <= 8 else 45,
+                       ha="center" if len(df) <= 8 else "right")
     ax.set_title(f"Ascolti globali nel tempo ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
     return _save(fig, out, "lb_attivita")
 

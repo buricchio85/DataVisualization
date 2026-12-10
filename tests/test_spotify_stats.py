@@ -156,3 +156,17 @@ def test_listenbrainz_non_json_gives_clear_error(monkeypatch):
     monkeypatch.setattr(lb.urllib.request, "urlopen", lambda *a, **k: R(b"<html>Verifying your browser</html>"))
     with pytest.raises(RuntimeError, match="non ha risposto con JSON"):
         lb.top_artists()
+
+
+def test_bar_charts_keep_duplicate_labels(tmp_path):
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    from spotify_stats import charts
+
+    df = pd.DataFrame({"artist": ["BTS", "Agust D", "BTS"], "listens": [435961, 47060, 18403]})
+    fig, ax = plt.subplots()
+    charts._barh(ax, df["artist"], df["listens"])
+    widths = [p.get_width() for p in ax.patches]
+    assert widths == [435961, 47060, 18403]  # tre barre distinte, nell'ordine dei dati
+    assert ax.get_ylim()[0] > ax.get_ylim()[1]  # primo elemento in alto
+    plt.close(fig)
