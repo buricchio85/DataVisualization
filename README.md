@@ -47,3 +47,12 @@ Grafici: top brani, top artisti, andamento nel tempo dei top 5 brani (serve più
 sono ricavati dal nome file `regional-<paese>-<daily|weekly>-<AAAA-MM-GG>.csv`.
 Gli stream sono sommati tra tutti i file caricati: confronta file della stessa durata (non mischiare daily e weekly).
 Le collaborazioni contano per ogni artista citato.
+
+## Ascolti globali automatici: ListenBrainz
+```bash
+python -m spotify_stats --global --range this_week --count 25 --out output
+```
+Nessun account, chiave o download: legge le classifiche globali (artisti, brani) e l'andamento degli ascolti dall'API pubblica
+di ListenBrainz. Sono ascolti della community ListenBrainz, **non** di Spotify. Intervalli: this_week, this_month, this_year,
+week, month, quarter, half_yearly, year, all_time. Se il sito risponde con una pagina di verifica anti-bot invece del JSON,
+il programma lo segnala: riprova più tardi o da un'altra rete.

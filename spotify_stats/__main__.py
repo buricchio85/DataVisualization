@@ -4,6 +4,7 @@
     python -m spotify_stats <export> --api      # unisce export + ascolti raccolti via Web API
     python -m spotify_stats --api               # solo ascolti raccolti via Web API
     python -m spotify_stats --charts <cartella_csv>   # classifiche globali da CSV di Spotify Charts
+    python -m spotify_stats --global [--range this_week]  # ascolti globali da ListenBrainz (automatico)
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import api, charts, sample, spotify_charts, stats
+from . import api, charts, listenbrainz, sample, spotify_charts, stats
 from .loader import load_history, merge_histories
 
 
@@ -24,9 +25,27 @@ def main(argv=None) -> int:
     ap.add_argument("--tz", default="Europe/Rome", help="fuso orario per ora/giorno (default: Europe/Rome)")
     ap.add_argument("--sample", action="store_true", help="usa dati fittizi")
     ap.add_argument("--charts", metavar="CSV_DIR", help="legge i CSV di Spotify Charts (ascolti globali) invece della cronologia personale")
+    ap.add_argument("--global", dest="glob", action="store_true", help="ascolti globali da ListenBrainz (nessun account né download)")
+    ap.add_argument("--range", default="this_week", choices=listenbrainz.RANGES, help="intervallo per --global (default: this_week)")
+    ap.add_argument("--count", type=int, default=25, help="quante posizioni per --global (default: 25)")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
     ap.add_argument("--api-store", default=str(api.STORE_PATH), help="percorso dello store API")
     args = ap.parse_args(argv)
+
+    if args.glob:
+        a = listenbrainz.top_artists(args.range, args.count)
+        t = listenbrainz.top_tracks(args.range, args.count)
+        act = listenbrainz.listening_activity(args.range)
+        if a.empty and t.empty:
+            ap.error(f"ListenBrainz non ha ancora statistiche per l'intervallo '{args.range}': prova un altro --range")
+        print(f"Top artisti globali ({args.range}), ListenBrainz:")
+        print(a.head(10).to_string(index=False))
+        print("\nTop brani globali:")
+        print(t.head(10)[["artist", "track", "listens"]].to_string(index=False))
+        print("\nGrafici salvati:")
+        for f in charts.make_lb_all(a, t, act, args.out, args.range):
+            print(" ", f)
+        return 0
 
     if args.charts:
         cdf = spotify_charts.load_charts(args.charts)

@@ -177,3 +177,50 @@ def make_charts_all(df, out: str | Path) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     files = [charts_top_tracks(df, out), charts_top_artists(df, out), charts_history(df, out)]
     return [f for f in files if f]
+
+
+# ---------- ListenBrainz (ascolti globali) ----------
+def lb_top_artists(df, out: Path, range_: str):
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(df) + 1.2))
+    ax.barh(df["artist"][::-1], df["listens"][::-1], color=BAR, height=0.6)
+    _style(ax, "x")
+    ax.set_title(f"Top {len(df)} artisti globali ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("ascolti", color=MUTED)
+    for y, v in enumerate(df["listens"][::-1]):
+        ax.text(v, y, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
+    return _save(fig, out, "lb_top_artisti")
+
+
+def lb_top_tracks(df, out: Path, range_: str):
+    labels = [f"{r.track} – {r.artist}" for r in df.itertuples()]
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(df) + 1.2))
+    ax.barh(labels[::-1], df["listens"][::-1], color=BAR, height=0.6)
+    _style(ax, "x")
+    ax.set_title(f"Top {len(df)} brani globali ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("ascolti", color=MUTED)
+    for y, v in enumerate(df["listens"][::-1]):
+        ax.text(v, y, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
+    return _save(fig, out, "lb_top_brani")
+
+
+def lb_activity(df, out: Path, range_: str):
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    ax.plot(df["start"], df["listens"], color=SERIES[0], linewidth=2, marker="o", markersize=6,
+            markeredgecolor="white", markeredgewidth=1.2)
+    _style(ax, "y")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: _fmt_streams(v)))
+    ax.set_title(f"Ascolti globali nel tempo ({range_}) – ListenBrainz", loc="left", color=INK, fontsize=13, fontweight="bold")
+    return _save(fig, out, "lb_attivita")
+
+
+def make_lb_all(artists, tracks, activity, out: str | Path, range_: str) -> list[Path]:
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = []
+    if not artists.empty:
+        files.append(lb_top_artists(artists, out, range_))
+    if not tracks.empty:
+        files.append(lb_top_tracks(tracks, out, range_))
+    if len(activity) >= 2:
+        files.append(lb_activity(activity, out, range_))
+    return files

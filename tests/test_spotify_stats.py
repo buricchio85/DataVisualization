@@ -118,3 +118,41 @@ def test_charts_cli_end_to_end(tmp_path):
     _write_week(tmp_path, "2025-11-13", [(1, "Onde", "Gamma", 8_000_000), (2, "Alba", "Alfa", 7_000_000)])
     assert main(["--charts", str(tmp_path), "--out", str(tmp_path / "o")]) == 0
     assert (tmp_path / "o" / "charts_andamento.png").exists()
+
+
+# ---------- ListenBrainz (senza rete) ----------
+from spotify_stats import listenbrainz as lb
+
+LB_FAKE = {
+    "artists": {"payload": {"artists": [{"artist_name": "Alfa", "listen_count": 900}, {"artist_name": "Beta", "listen_count": 500}]}},
+    "recordings": {"payload": {"recordings": [{"track_name": "Alba", "artist_name": "Alfa", "release_name": "A", "listen_count": 300}]}},
+    "listening-activity": {"payload": {"listening_activity": [
+        {"from_ts": 1735689600, "to_ts": 1738368000, "time_range": "January 2025", "listen_count": 1000},
+        {"from_ts": 1738368000, "to_ts": 1740787200, "time_range": "February 2025", "listen_count": 1200}]}},
+}
+
+
+def test_listenbrainz_parsing_and_cli(tmp_path, monkeypatch):
+    monkeypatch.setattr(lb, "_get", lambda endpoint, **p: LB_FAKE.get(endpoint))
+    a = lb.top_artists("this_week")
+    assert list(a["artist"]) == ["Alfa", "Beta"] and a.loc[0, "listens"] == 900
+    assert lb.top_tracks().loc[0, "track"] == "Alba"
+    assert len(lb.listening_activity("this_year")) == 2
+    assert lb.top_albums().empty  # endpoint senza dati (204/None) -> tabella vuota, nessun errore
+
+    from spotify_stats.__main__ import main
+    assert main(["--global", "--out", str(tmp_path)]) == 0
+    assert (tmp_path / "lb_top_artisti.png").exists() and (tmp_path / "lb_attivita.png").exists()
+
+
+def test_listenbrainz_non_json_gives_clear_error(monkeypatch):
+    import io, pytest
+
+    class R(io.BytesIO):
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    monkeypatch.setattr(lb.urllib.request, "urlopen", lambda *a, **k: R(b"<html>Verifying your browser</html>"))
+    with pytest.raises(RuntimeError, match="non ha risposto con JSON"):
+        lb.top_artists()
