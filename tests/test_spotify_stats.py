@@ -276,3 +276,10 @@ def test_spotify_mbid_parsing_and_404(monkeypatch):
 def test_kworb_listeners_have_spotify_ids():
     ls = kworb.parse_listeners((FIX / "kworb_listeners.html").read_text(encoding="utf-8"))
     assert ls.iloc[0]["spotify_id"] == "1uNFoZAHBGtllmzznpCI3s"
+
+
+def test_kworb_listeners_page2_has_fewer_columns():
+    ls = kworb.parse_listeners((FIX / "kworb_listeners2.html").read_text(encoding="utf-8"))
+    assert len(ls) == 3 and ls.iloc[0]["artist"] == "HHR" and ls.iloc[0]["rank"] == 2501
+    assert ls.iloc[0]["listeners"] == 6_038_559 and ls.iloc[0]["spotify_id"] == "6KHnECmT9Nn73k1tKs62Wu"
+    assert pd.isna(ls.iloc[0]["peak_rank"])

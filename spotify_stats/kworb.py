@@ -132,16 +132,29 @@ def parse_chart(html: str, period: str = "daily") -> pd.DataFrame:
 
 
 def parse_listeners(html: str) -> pd.DataFrame:
+    """Artisti per ascoltatori mensili. Le colonne si riconoscono dall'intestazione: la pagina 1 ha una colonna
+    'Peak' in più rispetto alle successive."""
     p = _Table()
     p.feed(html)
+    if not p.rows:
+        return pd.DataFrame()
+    idx = {c["text"].strip().lower(): i for i, c in enumerate(p.rows[0])}
+    want = {"rank": "#", "artist": "artist", "listeners": "listeners", "daily_change": "daily +/-",
+            "peak_rank": "peak", "peak_listeners": "pklisteners"}
+
     def sid(r):
-        m = re.search(r"artist/([A-Za-z0-9]+)_songs", r[1]["links"][0]["href"]) if r[1]["links"] else None
+        m = re.search(r"artist/([A-Za-z0-9]+)_songs", r[idx["artist"]]["links"][0]["href"]) if r[idx["artist"]]["links"] else None
         return m[1] if m else None
 
-    rows = [{"rank": _num(r[0]["text"]), "artist": r[1]["text"], "spotify_id": sid(r), "listeners": _num(r[2]["text"]),
-             "daily_change": _num(r[3]["text"]), "peak_rank": _num(r[4]["text"]), "peak_listeners": _num(r[5]["text"])}
-            for r in p.rows[1:] if len(r) >= 6]
-    return pd.DataFrame(rows)
+    rows = []
+    for r in p.rows[1:]:
+        if len(r) < len(idx):
+            continue
+        rec = {k: (_num(r[idx[h]]["text"]) if h in idx else None) for k, h in want.items() if k != "artist"}
+        rec["artist"] = r[idx["artist"]]["text"]
+        rec["spotify_id"] = sid(r)
+        rows.append(rec)
+    return pd.DataFrame(rows, columns=["rank", "artist", "spotify_id", "listeners", "daily_change", "peak_rank", "peak_listeners"])
 
 
 # ---------- API ad alto livello ----------
