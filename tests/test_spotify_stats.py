@@ -78,3 +78,43 @@ def test_recently_played_store_dedup_and_merge(tmp_path, monkeypatch):
     # lo stesso ascolto presente anche nell'export non viene contato due volte
     export = df_api.iloc[[0]].copy()
     assert len(merge_histories([export, df_api])) == 2
+
+
+# ---------- Spotify Charts CSV ----------
+from spotify_stats import spotify_charts as sc
+
+NEW_HDR = "rank,uri,artist_names,track_name,source,peak_rank,previous_rank,days_on_chart,streams\n"
+
+
+def _write_week(d, date, rows):
+    body = "".join(f'{r},spotify:track:{t},"{a}",{t},Label,1,1,5,{s}\n' for r, t, a, s in rows)
+    (d / f"regional-global-weekly-{date}.csv").write_text(NEW_HDR + body, encoding="utf-8")
+
+
+def test_charts_loader_and_stats(tmp_path):
+    _write_week(tmp_path, "2025-11-06", [(1, "Alba", "Alfa, Beta", 9_000_000), (2, "Onde", "Gamma", 5_000_000)])
+    _write_week(tmp_path, "2025-11-13", [(1, "Onde", "Gamma", 8_000_000), (2, "Alba", "Alfa, Beta", 7_000_000)])
+    df = sc.load_charts(tmp_path)
+    assert len(df) == 4 and set(df["region"]) == {"global"} and set(df["period"]) == {"weekly"}
+    assert df["date"].nunique() == 2
+    tt = sc.top_tracks(df, 2)
+    assert tt.iloc[0]["track"] == "Alba" and tt.iloc[0]["streams"] == 16_000_000
+    ta = sc.top_artists(df)
+    assert {"Alfa", "Beta", "Gamma"} <= set(ta["artist"]) and ta.set_index("artist").loc["Alfa", "streams"] == 16_000_000
+    assert sc.track_history(df, 2).shape == (2, 2)
+
+
+def test_charts_old_format_with_title_line(tmp_path):
+    (tmp_path / "regional-it-daily-2020-01-01.csv").write_text(
+        "Spotify Top 200 Italia\nPosition,Track Name,Artist,Streams,URL\n"
+        '1,Alba,Alfa,"1,234,567",https://open.spotify.com/track/x\n', encoding="utf-8")
+    df = sc.load_charts(tmp_path)
+    assert df.loc[0, "streams"] == 1234567 and df.loc[0, "region"] == "it" and df.loc[0, "period"] == "daily"
+
+
+def test_charts_cli_end_to_end(tmp_path):
+    from spotify_stats.__main__ import main
+    _write_week(tmp_path, "2025-11-06", [(1, "Alba", "Alfa", 9_000_000), (2, "Onde", "Gamma", 5_000_000)])
+    _write_week(tmp_path, "2025-11-13", [(1, "Onde", "Gamma", 8_000_000), (2, "Alba", "Alfa", 7_000_000)])
+    assert main(["--charts", str(tmp_path), "--out", str(tmp_path / "o")]) == 0
+    assert (tmp_path / "o" / "charts_andamento.png").exists()

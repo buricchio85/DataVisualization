@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import matplotlib
+import matplotlib.ticker
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -106,3 +107,73 @@ def make_all(df: pd.DataFrame, out: str | Path) -> list[Path]:
         hour_chart(df, out),
         heatmap_chart(df, out),
     ]
+
+
+# ---------- Spotify Charts ----------
+# 5 tonalità categoriali validate (blu, arancio, acqua, giallo, viola). Il contrasto sul bianco è sotto 3:1
+# per alcune, quindi ogni serie ha anche marcatore distinto ed etichetta diretta a fine linea.
+SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#6a4ce2"]
+MARKERS = ["o", "s", "^", "D", "v"]
+
+
+def _fmt_streams(v: float) -> str:
+    return f"{v / 1e6:.1f} M" if v >= 1e6 else f"{v / 1e3:.0f} k"
+
+
+def charts_top_tracks(df, out: Path, n=15):
+    from . import spotify_charts as sc
+
+    t = sc.top_tracks(df, n)
+    labels = [f"{r.track} – {str(r.artist).split(',')[0]}" for r in t.itertuples()]
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(labels) + 1.2))
+    ax.barh(labels[::-1], t["streams"][::-1] / 1e6, color=BAR, height=0.6)
+    _style(ax, "x")
+    ax.set_title(f"Top {n} brani per stream (Spotify Charts)", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("stream, milioni (somma delle classifiche caricate)", color=MUTED)
+    for y, v in enumerate(t["streams"][::-1] / 1e6):
+        ax.text(v, y, f"  {v:.1f}", va="center", color=INK, fontsize=9)
+    return _save(fig, out, "charts_top_brani")
+
+
+def charts_top_artists(df, out: Path, n=15):
+    from . import spotify_charts as sc
+
+    t = sc.top_artists(df, n)
+    fig, ax = plt.subplots(figsize=(8, 0.4 * len(t) + 1.2))
+    ax.barh(t["artist"][::-1], t["streams"][::-1] / 1e6, color=BAR, height=0.6)
+    _style(ax, "x")
+    ax.set_title(f"Top {n} artisti per stream (Spotify Charts)", loc="left", color=INK, fontsize=13, fontweight="bold")
+    ax.set_xlabel("stream, milioni (collaborazioni contate per ogni artista)", color=MUTED)
+    for y, v in enumerate(t["streams"][::-1] / 1e6):
+        ax.text(v, y, f"  {v:.1f}", va="center", color=INK, fontsize=9)
+    return _save(fig, out, "charts_top_artisti")
+
+
+def charts_history(df, out: Path, n=5):
+    from . import spotify_charts as sc
+
+    h = sc.track_history(df, n)
+    if len(h) < 2:
+        return None  # una sola data: niente andamento
+    fig, ax = plt.subplots(figsize=(9, 4))
+    for i, col in enumerate(h.columns):
+        s = h[col].dropna()
+        ax.plot(s.index, s.values, color=SERIES[i], linewidth=2, marker=MARKERS[i], markersize=6,
+                markeredgecolor="white", markeredgewidth=1.2)
+        ax.annotate(col, (s.index[-1], s.values[-1]), xytext=(8, 0), textcoords="offset points",
+                    va="center", color=INK, fontsize=9)
+    _style(ax, "y")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: _fmt_streams(v)))
+    ax.margins(x=0.02)
+    ax.set_xticks(list(h.index))
+    ax.set_xticklabels([d.strftime("%d %b %Y") for d in h.index], rotation=0 if len(h) <= 6 else 45, ha="center" if len(h) <= 6 else "right")
+    fig.subplots_adjust(right=0.7)
+    ax.set_title(f"Stream dei top {h.shape[1]} brani nel tempo (Spotify Charts)", loc="left", color=INK, fontsize=13, fontweight="bold")
+    return _save(fig, out, "charts_andamento")
+
+
+def make_charts_all(df, out: str | Path) -> list[Path]:
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = [charts_top_tracks(df, out), charts_top_artists(df, out), charts_history(df, out)]
+    return [f for f in files if f]

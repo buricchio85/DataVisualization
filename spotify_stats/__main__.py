@@ -3,6 +3,7 @@
     python -m spotify_stats --sample            # prova con dati fittizi
     python -m spotify_stats <export> --api      # unisce export + ascolti raccolti via Web API
     python -m spotify_stats --api               # solo ascolti raccolti via Web API
+    python -m spotify_stats --charts <cartella_csv>   # classifiche globali da CSV di Spotify Charts
 """
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import api, charts, sample, stats
+from . import api, charts, sample, spotify_charts, stats
 from .loader import load_history, merge_histories
 
 
@@ -22,9 +23,22 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="output", help="cartella per i grafici (default: output)")
     ap.add_argument("--tz", default="Europe/Rome", help="fuso orario per ora/giorno (default: Europe/Rome)")
     ap.add_argument("--sample", action="store_true", help="usa dati fittizi")
+    ap.add_argument("--charts", metavar="CSV_DIR", help="legge i CSV di Spotify Charts (ascolti globali) invece della cronologia personale")
     ap.add_argument("--api", action="store_true", help="aggiunge lo store locale della Web API (vedi spotify_stats.api sync)")
     ap.add_argument("--api-store", default=str(api.STORE_PATH), help="percorso dello store API")
     args = ap.parse_args(argv)
+
+    if args.charts:
+        cdf = spotify_charts.load_charts(args.charts)
+        print("Riepilogo classifiche:")
+        for k, v in spotify_charts.summary(cdf).items():
+            print(f"  {k}: {v}")
+        print("\nTop 5 brani (stream):")
+        print(spotify_charts.top_tracks(cdf, 5)[["artist", "track", "streams"]].to_string(index=False))
+        print("\nGrafici salvati:")
+        for f in charts.make_charts_all(cdf, args.out):
+            print(" ", f)
+        return 0
 
     if args.sample:
         src = sample.generate(Path(tempfile.mkdtemp()) / "sample")

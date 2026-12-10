@@ -35,3 +35,15 @@ python -m spotify_stats "<cartella_export>" --api
 Limiti dell'API: `recently-played` dà solo gli ultimi 50 ascolti, quindi lancia `sync` spesso (es. ogni giorno)
 per costruire lo storico. Non fornisce i ms realmente ascoltati (si usa la durata del brano), quindi gli ore
 dei brani saltati sono sovrastimate. Le regole per gli sviluppatori cambiano: verifica sul portale.
+
+## Ascolti globali: CSV di Spotify Charts
+Spotify non offre via API i dati globali (stream, ascoltatori mensili). L'unica fonte con numeri di stream reali
+sono le classifiche di https://charts.spotify.com (login anche con account free): scarica i CSV (pulsante di download,
+giornalieri o settimanali, per paese o globali) e mettili in una cartella.
+```bash
+python -m spotify_stats --charts "<cartella_csv>" --out output
+```
+Grafici: top brani, top artisti, andamento nel tempo dei top 5 brani (serve più di una data). Paese, periodo e data
+sono ricavati dal nome file `regional-<paese>-<daily|weekly>-<AAAA-MM-GG>.csv`.
+Gli stream sono sommati tra tutti i file caricati: confronta file della stessa durata (non mischiare daily e weekly).
+Le collaborazioni contano per ogni artista citato.
